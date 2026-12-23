@@ -14,6 +14,7 @@ static int ProgramMain(string[] args)
     string? changedRef = null;
     var withCalls = false;
     var showAll = false;
+    var jsonOutput = false;
 
     for (var i = 0; i < args.Length; i++)
     {
@@ -83,6 +84,10 @@ static int ProgramMain(string[] args)
                 withCalls = true;
                 break;
 
+            case "--json":
+                jsonOutput = true;
+                break;
+
             default:
                 if (arg.StartsWith('-'))
                 {
@@ -135,6 +140,50 @@ static int ProgramMain(string[] args)
     foreach (var (fullPath, relativePath) in files)
         results.Add(FileWalker.ScanFile(fullPath, relativePath));
 
+    if (jsonOutput)
+    {
+        if (findName is not null)
+        {
+            var json = JsonFormatter.SerializeFind(results, findName, showAll);
+            Console.Out.WriteLine(json);
+            return 0;
+        }
+        if (refsName is not null)
+        {
+            var groups = RefScanner.FindRefs(results, refsName);
+            Console.Out.WriteLine(JsonFormatter.SerializeRefs(groups, refsName, showAll));
+            return 0;
+        }
+        if (mapMode)
+        {
+            Console.Out.WriteLine(JsonFormatter.SerializeMap(MapBuilder.Build(results), mapLimit));
+            return 0;
+        }
+        if (changedMode)
+        {
+            var changed = GitDiffScanner.GetChanged(path, results, changedRef);
+            if (changed.Error is not null)
+            {
+                Console.Error.WriteLine($"Error: {changed.Error}");
+                return 1;
+            }
+            Console.Out.WriteLine(JsonFormatter.SerializeChanged(changed, showAll));
+            return 0;
+        }
+        if (bodyName is not null)
+        {
+            var matches = Formatter.FindBodyMatches(results, bodyName);
+            IReadOnlyList<CallSignature>? calls = withCalls && matches.Count > 0
+                ? CallScanner.FindCalledSignatures(results, matches)
+                : null;
+            Console.Out.WriteLine(JsonFormatter.SerializeBody(results, bodyName, matches, calls));
+            return matches.Count == 0 ? 1 : 0;
+        }
+
+        Console.Out.WriteLine(JsonFormatter.SerializeOutline(results, showAll));
+        return 0;
+    }
+
     List<string> outputLines;
     if (findName is not null)
         outputLines = Formatter.FormatFind(results, findName);
@@ -186,5 +235,6 @@ static void PrintUsage(TextWriter writer)
     writer.WriteLine("  outline <path> --changed [git ref]   Only types/members touched since git ref (default: uncommitted changes)");
     writer.WriteLine("Options:");
     writer.WriteLine("  --all                                Show all output lines (removes 200-line limit)");
+    writer.WriteLine("  --json                               Emit JSON output for any command");
     writer.WriteLine("  -h, --help                           Show this help");
 }

@@ -419,6 +419,44 @@ public sealed class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void JsonFormatter_ProducesValidJsonForAllModes()
+    {
+        WriteFile("A.cs", """
+            public class Alpha
+            {
+                public int Run(int x) => Help(x);
+                public int Help(int v) => v + 1;
+            }
+            """);
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+
+        var outlineJson = JsonFormatter.SerializeOutline(results, showAll: true);
+        Assert.Equal("outline", System.Text.Json.JsonDocument.Parse(outlineJson).RootElement.GetProperty("mode").GetString());
+
+        var findJson = JsonFormatter.SerializeFind(results, "Run", showAll: true);
+        Assert.Equal(1, System.Text.Json.JsonDocument.Parse(findJson).RootElement.GetProperty("total").GetInt32());
+
+        var refsJson = JsonFormatter.SerializeRefs(RefScanner.FindRefs(results, "Help"), "Help", showAll: true);
+        Assert.Equal(2, System.Text.Json.JsonDocument.Parse(refsJson).RootElement.GetProperty("total").GetInt32());
+
+        var mapJson = JsonFormatter.SerializeMap(MapBuilder.Build(results), 20);
+        Assert.Equal("map", System.Text.Json.JsonDocument.Parse(mapJson).RootElement.GetProperty("mode").GetString());
+
+        var matches = Formatter.FindBodyMatches(results, "Run");
+        var calls = CallScanner.FindCalledSignatures(results, matches);
+        var bodyJson = JsonFormatter.SerializeBody(results, "Run", matches, calls);
+        var bodyRoot = System.Text.Json.JsonDocument.Parse(bodyJson).RootElement;
+        Assert.Equal(1, bodyRoot.GetProperty("matches").GetArrayLength());
+        Assert.Equal(1, bodyRoot.GetProperty("calls").GetArrayLength());
+
+        var changed = new ChangedResult("HEAD", results, null);
+        var changedJson = JsonFormatter.SerializeChanged(changed, showAll: true);
+        Assert.Equal("changed", System.Text.Json.JsonDocument.Parse(changedJson).RootElement.GetProperty("mode").GetString());
+    }
+
+    [Fact]
     public void WriteWithLimit_StopsAt200AndReportsOmitted()
     {
         var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();
