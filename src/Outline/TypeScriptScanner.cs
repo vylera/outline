@@ -72,7 +72,8 @@ public static partial class TypeScriptScanner
             }
         }
 
-        return new FileScanResult(relativePath, fullPath, types, ErrorLine: null);
+        var lineCount = source.Length == 0 ? 0 : (source[^1] == '\n' ? lines.Length - 1 : lines.Length);
+        return new FileScanResult(relativePath, fullPath, types, ErrorLine: null, source, lineCount);
     }
 
     private static string ExtractParamNames(string rawParams)

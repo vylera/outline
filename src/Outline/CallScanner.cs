@@ -34,6 +34,8 @@ public static partial class CallScanner
         var calledNames = new HashSet<string>(StringComparer.Ordinal);
         var selfKeys = new HashSet<(string FullPath, int StartLine, int EndLine)>();
 
+        var resultByPath = allResults.ToDictionary(r => Path.GetFullPath(r.FullPath), StringComparer.OrdinalIgnoreCase);
+
         foreach (var match in bodyMatches)
         {
             var full = Path.GetFullPath(match.FullPath);
@@ -42,8 +44,10 @@ public static partial class CallScanner
             if (!string.Equals(Path.GetExtension(full), ".cs", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(full), ParseOptions, path: full);
-            var root = tree.GetCompilationUnitRoot();
+            var tree = resultByPath.TryGetValue(full, out var scan) && scan.SyntaxTree is not null
+                ? scan.SyntaxTree
+                : CSharpSyntaxTree.ParseText(File.ReadAllText(full), ParseOptions, path: full);
+            var root = tree.GetRoot();
 
             foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
             {

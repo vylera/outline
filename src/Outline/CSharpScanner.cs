@@ -11,6 +11,7 @@ public static class CSharpScanner
 
     public static FileScanResult Scan(string fullPath, string relativePath, string source)
     {
+        var lineCount = CountLines(source);
         var tree = CSharpSyntaxTree.ParseText(source, ParseOptions, path: fullPath);
         var errors = tree.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -24,13 +25,26 @@ public static class CSharpScanner
             var errorLine = errors.Count == 1
                 ? $"{relativePath}: parse error (line {line}: {msg})"
                 : $"{relativePath}: parse error ({errors.Count} errors, first at line {line}: {msg})";
-            return new FileScanResult(relativePath, fullPath, [], errorLine);
+            return new FileScanResult(relativePath, fullPath, [], errorLine, source, lineCount, tree);
         }
 
         var root = tree.GetCompilationUnitRoot();
         var types = new List<TypeInfo>();
         CollectTypes(root, prefix: null, types);
-        return new FileScanResult(relativePath, fullPath, types, ErrorLine: null);
+        return new FileScanResult(relativePath, fullPath, types, ErrorLine: null, source, lineCount, tree);
+    }
+
+    private static int CountLines(string source)
+    {
+        if (source.Length == 0)
+            return 0;
+        var count = 1;
+        foreach (var ch in source)
+        {
+            if (ch == '\n')
+                count++;
+        }
+        return source[^1] == '\n' ? count - 1 : count;
     }
 
     private static void CollectTypes(SyntaxNode container, string? prefix, List<TypeInfo> types)

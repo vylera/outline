@@ -30,7 +30,7 @@ public static class MapBuilder
 
             var slashIdx = result.RelativePath.LastIndexOf('/');
             var folder = slashIdx < 0 ? "." : result.RelativePath[..slashIdx];
-            var lineCount = CountFileLines(result.FullPath);
+            var lineCount = result.LineCount > 0 ? result.LineCount : CountFileLines(result.FullPath);
 
             folderMap.TryGetValue(folder, out var fcur);
             folderMap[folder] = (fcur.Files + 1, fcur.Types + result.Types.Count, fcur.Lines + lineCount);

@@ -136,9 +136,13 @@ static int ProgramMain(string[] args)
         return 1;
     }
 
-    var results = new List<FileScanResult>(files.Count);
-    foreach (var (fullPath, relativePath) in files)
-        results.Add(FileWalker.ScanFile(fullPath, relativePath));
+    var scanArray = new FileScanResult[files.Count];
+    Parallel.For(0, files.Count, i =>
+    {
+        var (fullPath, relativePath) = files[i];
+        scanArray[i] = FileWalker.ScanFile(fullPath, relativePath);
+    });
+    var results = scanArray;
 
     if (jsonOutput)
     {

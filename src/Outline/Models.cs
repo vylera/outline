@@ -1,3 +1,5 @@
+using Microsoft.CodeAnalysis;
+
 namespace Outline;
 
 public sealed record MemberInfo(
@@ -21,4 +23,7 @@ public sealed record FileScanResult(
     string RelativePath,
     string FullPath,
     IReadOnlyList<TypeInfo> Types,
-    string? ErrorLine);
+    string? ErrorLine,
+    string? Source = null,
+    int LineCount = 0,
+    SyntaxTree? SyntaxTree = null);

@@ -29,15 +29,18 @@ public static class RefScanner
                 continue;
             }
 
-            string source;
-            try
+            var source = result.Source;
+            if (source is null)
             {
-                source = File.ReadAllText(result.FullPath);
-            }
-            catch (Exception ex)
-            {
-                groups.Add(new FileRefGroup(result.RelativePath, result.FullPath, [], $"{result.RelativePath}: read error ({ex.Message})"));
-                continue;
+                try
+                {
+                    source = File.ReadAllText(result.FullPath);
+                }
+                catch (Exception ex)
+                {
+                    groups.Add(new FileRefGroup(result.RelativePath, result.FullPath, [], $"{result.RelativePath}: read error ({ex.Message})"));
+                    continue;
+                }
             }
 
             var lines = source.Split('\n');
@@ -47,8 +50,8 @@ public static class RefScanner
             var ext = Path.GetExtension(result.FullPath);
             if (string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase))
             {
-                var tree = CSharpSyntaxTree.ParseText(source, ParseOptions, path: result.FullPath);
-                var root = tree.GetCompilationUnitRoot();
+                var tree = result.SyntaxTree ?? CSharpSyntaxTree.ParseText(source, ParseOptions, path: result.FullPath);
+                var root = tree.GetRoot();
                 foreach (var token in root.DescendantTokens())
                 {
                     if (!token.IsKind(SyntaxKind.IdentifierToken) || token.Text != name)
@@ -95,22 +98,25 @@ public static class RefScanner
             if (result.ErrorLine is not null)
                 continue;
 
-            string source;
-            try
+            var source = result.Source;
+            if (source is null)
             {
-                source = File.ReadAllText(result.FullPath);
-            }
-            catch
-            {
-                continue;
+                try
+                {
+                    source = File.ReadAllText(result.FullPath);
+                }
+                catch
+                {
+                    continue;
+                }
             }
 
             var fileSeen = new HashSet<string>(StringComparer.Ordinal);
             var ext = Path.GetExtension(result.FullPath);
             if (string.Equals(ext, ".cs", StringComparison.OrdinalIgnoreCase))
             {
-                var tree = CSharpSyntaxTree.ParseText(source, ParseOptions, path: result.FullPath);
-                var root = tree.GetCompilationUnitRoot();
+                var tree = result.SyntaxTree ?? CSharpSyntaxTree.ParseText(source, ParseOptions, path: result.FullPath);
+                var root = tree.GetRoot();
                 foreach (var token in root.DescendantTokens())
                 {
                     if (!token.IsKind(SyntaxKind.IdentifierToken))
