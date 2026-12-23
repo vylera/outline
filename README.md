@@ -2,6 +2,14 @@
 
 `outline` prints the types and members in source files with line numbers so an AI agent can find code without reading whole files. It only reads files (plus read-only `git diff` for `--changed`): no cache, no background process, no network.
 
+> **Note:** This tool was created with AI assistance.
+
+## Use Cases
+
+- **Low-token codebase navigation for AI agents:** Get a repo overview (`--map`), locate symbols (`--find`), or inspect exact member bodies and callee signatures (`--body --with-calls`) without loading entire files.
+- **Impact & usage checks:** Find every reference to a name across a repo (`--refs`) or list only the types and members touched in a diff (`--changed`).
+- **Tooling integration:** Use `--json` with any command for structured output in scripts and agent workflows.
+
 ## Build & Test
 
 Requires .NET 11 SDK.
