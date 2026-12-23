@@ -10,6 +10,8 @@ static int ProgramMain(string[] args)
     string? refsName = null;
     var mapMode = false;
     var mapLimit = MapBuilder.DefaultLimit;
+    var changedMode = false;
+    string? changedRef = null;
     var showAll = false;
 
     for (var i = 0; i < args.Length; i++)
@@ -65,6 +67,17 @@ static int ProgramMain(string[] args)
                 }
                 break;
 
+            case "--changed":
+                changedMode = true;
+                if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                {
+                    // Avoid swallowing the target path when user writes: outline --changed <path>
+                    // Only treat as git ref if <path> is already provided.
+                    if (path is not null)
+                        changedRef = args[++i];
+                }
+                break;
+
             default:
                 if (arg.StartsWith('-'))
                 {
@@ -89,10 +102,10 @@ static int ProgramMain(string[] args)
         return 1;
     }
 
-    var modeCount = (findName is not null ? 1 : 0) + (bodyName is not null ? 1 : 0) + (refsName is not null ? 1 : 0) + (mapMode ? 1 : 0);
+    var modeCount = (findName is not null ? 1 : 0) + (bodyName is not null ? 1 : 0) + (refsName is not null ? 1 : 0) + (mapMode ? 1 : 0) + (changedMode ? 1 : 0);
     if (modeCount > 1)
     {
-        Console.Error.WriteLine("Error: use only one of --find, --refs, --body, or --map.");
+        Console.Error.WriteLine("Error: use only one of --find, --refs, --body, --map, or --changed.");
         return 1;
     }
 
@@ -120,6 +133,16 @@ static int ProgramMain(string[] args)
         outputLines = Formatter.FormatRefs(RefScanner.FindRefs(results, refsName));
     else if (mapMode)
         outputLines = MapBuilder.Format(MapBuilder.Build(results), mapLimit);
+    else if (changedMode)
+    {
+        var changed = GitDiffScanner.GetChanged(path, results, changedRef);
+        if (changed.Error is not null)
+        {
+            Console.Error.WriteLine($"Error: {changed.Error}");
+            return 1;
+        }
+        outputLines = Formatter.FormatOutline(changed.Files);
+    }
     else
         outputLines = Formatter.FormatOutline(results);
 
@@ -143,6 +166,7 @@ static void PrintUsage(TextWriter writer)
     writer.WriteLine("  outline <path> --refs NAME           List places NAME is used, grouped by file (matches by name; may include other symbols with the same name)");
     writer.WriteLine("  outline <path> --body NAME           Print only the source of that member");
     writer.WriteLine("  outline <path> --map [--limit N]     Overview: folders and most-used types in at most N lines (default 80)");
+    writer.WriteLine("  outline <path> --changed [git ref]   Only types/members touched since git ref (default: uncommitted changes)");
     writer.WriteLine("Options:");
     writer.WriteLine("  --all                                Show all output lines (removes 200-line limit)");
     writer.WriteLine("  -h, --help                           Show this help");

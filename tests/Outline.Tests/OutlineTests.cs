@@ -323,6 +323,65 @@ public sealed class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void Changed_ReportsOnlyTouchedTypesAndMembers()
+    {
+        RunGit("init");
+        RunGit("config", "user.email", "test@example.com");
+        RunGit("config", "user.name", "Test");
+
+        WriteFile("Service.cs", """
+            public class Service
+            {
+                public int First() => 1;
+                public int Second() => 2;
+            }
+            """);
+        WriteFile("Untouched.cs", "public class Untouched { public void Nope() { } }");
+        RunGit("add", "-A");
+        RunGit("commit", "-m", "initial");
+
+        // Modify only Second()
+        WriteFile("Service.cs", """
+            public class Service
+            {
+                public int First() => 1;
+                public int Second() => 42;
+            }
+            """);
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+
+        var uncommitted = GitDiffScanner.GetChanged(_tempDir, results, gitRef: null);
+        Assert.Null(uncommitted.Error);
+        Assert.Equal(["Service.cs:1 Service: Second():4"], Formatter.FormatOutline(uncommitted.Files));
+
+        RunGit("add", "-A");
+        RunGit("commit", "-m", "second");
+
+        var sincePrev = GitDiffScanner.GetChanged(_tempDir, results, "HEAD~1");
+        Assert.Null(sincePrev.Error);
+        Assert.Equal(["Service.cs:1 Service: Second():4"], Formatter.FormatOutline(sincePrev.Files));
+    }
+
+    private void RunGit(params string[] args)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo("git")
+        {
+            WorkingDirectory = _tempDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var a in args)
+            psi.ArgumentList.Add(a);
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        proc.WaitForExit();
+        Assert.True(proc.ExitCode == 0, $"git {string.Join(' ', args)} failed: {proc.StandardError.ReadToEnd()}");
+    }
+
+    [Fact]
     public void WriteWithLimit_StopsAt200AndReportsOmitted()
     {
         var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();
