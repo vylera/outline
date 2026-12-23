@@ -12,6 +12,7 @@ static int ProgramMain(string[] args)
     var mapLimit = MapBuilder.DefaultLimit;
     var changedMode = false;
     string? changedRef = null;
+    var withCalls = false;
     var showAll = false;
 
     for (var i = 0; i < args.Length; i++)
@@ -78,6 +79,10 @@ static int ProgramMain(string[] args)
                 }
                 break;
 
+            case "--with-calls":
+                withCalls = true;
+                break;
+
             default:
                 if (arg.StartsWith('-'))
                 {
@@ -99,6 +104,12 @@ static int ProgramMain(string[] args)
     if (path is null)
     {
         PrintUsage(Console.Error);
+        return 1;
+    }
+
+    if (withCalls && bodyName is null)
+    {
+        Console.Error.WriteLine("Error: --with-calls can only be used with --body.");
         return 1;
     }
 
@@ -128,7 +139,13 @@ static int ProgramMain(string[] args)
     if (findName is not null)
         outputLines = Formatter.FormatFind(results, findName);
     else if (bodyName is not null)
-        outputLines = Formatter.FormatBody(results, bodyName);
+    {
+        var matches = Formatter.FindBodyMatches(results, bodyName);
+        if (withCalls && matches.Count > 0)
+            outputLines = Formatter.FormatBodyWithCalls(matches, CallScanner.FindCalledSignatures(results, matches));
+        else
+            outputLines = Formatter.FormatBody(results, bodyName);
+    }
     else if (refsName is not null)
         outputLines = Formatter.FormatRefs(RefScanner.FindRefs(results, refsName));
     else if (mapMode)
@@ -164,7 +181,7 @@ static void PrintUsage(TextWriter writer)
     writer.WriteLine("  outline <file or folder>             List types and members with line numbers");
     writer.WriteLine("  outline <path> --find NAME           Find types/members whose name contains NAME (path:line)");
     writer.WriteLine("  outline <path> --refs NAME           List places NAME is used, grouped by file (matches by name; may include other symbols with the same name)");
-    writer.WriteLine("  outline <path> --body NAME           Print only the source of that member");
+    writer.WriteLine("  outline <path> --body NAME [--with-calls]  Print member source (and signatures of repo methods it calls)");
     writer.WriteLine("  outline <path> --map [--limit N]     Overview: folders and most-used types in at most N lines (default 80)");
     writer.WriteLine("  outline <path> --changed [git ref]   Only types/members touched since git ref (default: uncommitted changes)");
     writer.WriteLine("Options:");

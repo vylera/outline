@@ -382,6 +382,43 @@ public sealed class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void BodyWithCalls_PrintsMemberSourceAndRepoCalleeSignatures()
+    {
+        WriteFile("Caller.cs", """
+            public class Caller
+            {
+                public int Run(int x)
+                {
+                    var h = new Helper();
+                    return h.Compute(x);
+                }
+            }
+            """);
+        WriteFile("Helper.cs", """
+            public class Helper
+            {
+                public int Compute(int value)
+                {
+                    return value * 2;
+                }
+            }
+            """);
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+        var matches = Formatter.FindBodyMatches(results, "Run");
+        var calls = CallScanner.FindCalledSignatures(results, matches);
+
+        Assert.Single(calls);
+        Assert.Equal("Compute", calls[0].Name);
+        Assert.Equal("public int Compute(int value)", calls[0].Signature);
+
+        var lines = Formatter.FormatBodyWithCalls(matches, calls);
+        Assert.Contains("// Calls in repo:", lines);
+        Assert.Contains(lines, l => l.EndsWith("public int Compute(int value)"));
+    }
+
+    [Fact]
     public void WriteWithLimit_StopsAt200AndReportsOmitted()
     {
         var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();

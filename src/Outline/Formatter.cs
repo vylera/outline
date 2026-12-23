@@ -86,9 +86,9 @@ public static class Formatter
         return lines;
     }
 
-    public static List<string> FormatBody(IReadOnlyList<FileScanResult> results, string targetName)
+    public static List<BodyMatch> FindBodyMatches(IReadOnlyList<FileScanResult> results, string targetName)
     {
-        var matches = new List<(string FullPath, int StartLine, int EndLine)>();
+        var matches = new List<(string RelativePath, string FullPath, string Name, int StartLine, int EndLine)>();
 
         // 1. Exact member match (Name or Type.Name)
         foreach (var result in results)
@@ -105,7 +105,7 @@ public static class Formatter
                     if ((member.Kind != "ctor" && string.Equals(member.Name, targetName, StringComparison.Ordinal)) ||
                         string.Equals(qualified, targetName, StringComparison.Ordinal))
                     {
-                        matches.Add((result.FullPath, member.StartLine, member.EndLine));
+                        matches.Add((result.RelativePath, result.FullPath, qualified, member.StartLine, member.EndLine));
                     }
                 }
             }
@@ -122,7 +122,7 @@ public static class Formatter
                 foreach (var type in result.Types)
                 {
                     if (string.Equals(type.Name, targetName, StringComparison.Ordinal))
-                        matches.Add((result.FullPath, type.StartLine, type.EndLine));
+                        matches.Add((result.RelativePath, result.FullPath, type.Name, type.StartLine, type.EndLine));
                 }
             }
         }
@@ -143,35 +143,67 @@ public static class Formatter
                         if ((member.Kind != "ctor" && string.Equals(member.Name, targetName, StringComparison.OrdinalIgnoreCase)) ||
                             string.Equals(qualified, targetName, StringComparison.OrdinalIgnoreCase))
                         {
-                            matches.Add((result.FullPath, member.StartLine, member.EndLine));
+                            matches.Add((result.RelativePath, result.FullPath, qualified, member.StartLine, member.EndLine));
                         }
                     }
 
                     if (string.Equals(type.Name, targetName, StringComparison.OrdinalIgnoreCase))
-                        matches.Add((result.FullPath, type.StartLine, type.EndLine));
+                        matches.Add((result.RelativePath, result.FullPath, type.Name, type.StartLine, type.EndLine));
                 }
             }
         }
 
-        var output = new List<string>();
+        var output = new List<BodyMatch>(matches.Count);
         var fileLineCache = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
-        for (var i = 0; i < matches.Count; i++)
+        foreach (var (relPath, fullPath, name, startLine, endLine) in matches)
         {
-            var (fullPath, startLine, endLine) = matches[i];
             if (!fileLineCache.TryGetValue(fullPath, out var fileLines))
             {
                 fileLines = File.ReadAllLines(fullPath);
                 fileLineCache[fullPath] = fileLines;
             }
 
-            if (i > 0)
-                output.Add("");
-
             var s = Math.Max(0, startLine - 1);
             var e = Math.Min(fileLines.Length - 1, endLine - 1);
-            for (var lineIdx = s; lineIdx <= e; lineIdx++)
-                output.Add(fileLines[lineIdx]);
+            var slice = e >= s ? string.Join(Environment.NewLine, fileLines[s..(e + 1)]) : "";
+            output.Add(new BodyMatch(relPath, fullPath, name, startLine, endLine, slice));
+        }
+
+        return output;
+    }
+
+    public static List<string> FormatBody(IReadOnlyList<FileScanResult> results, string targetName)
+    {
+        var matches = FindBodyMatches(results, targetName);
+        var output = new List<string>();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            if (i > 0)
+                output.Add("");
+            output.AddRange(matches[i].Source.Split(Environment.NewLine));
+        }
+        return output;
+    }
+
+    public static List<string> FormatBodyWithCalls(
+        IReadOnlyList<BodyMatch> matches,
+        IReadOnlyList<CallSignature> calls)
+    {
+        var output = new List<string>();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            if (i > 0)
+                output.Add("");
+            output.AddRange(matches[i].Source.Split(Environment.NewLine));
+        }
+
+        if (calls.Count > 0)
+        {
+            output.Add("");
+            output.Add("// Calls in repo:");
+            foreach (var call in calls)
+                output.Add($"{FromHere(call.FullPath)}:{call.Line} {call.Signature}");
         }
 
         return output;
