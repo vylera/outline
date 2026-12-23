@@ -8,7 +8,7 @@ namespace Outline;
 /// </summary>
 public static partial class TypeScriptScanner
 {
-    [GeneratedRegex(@"^\s*export\s+(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>{]*>)?\s*\(([^)]*)\)")]
+    [GeneratedRegex(@"^\s*export\s+(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<.*?>)?\s*\(")]
     private static partial Regex ExportFunctionRegex();
 
     [GeneratedRegex(@"^\s*export\s+(?:default\s+)?(?:abstract\s+)?(class)\s+([A-Za-z_$][\w$]*)")]
@@ -37,7 +37,7 @@ public static partial class TypeScriptScanner
             if (fnMatch.Success)
             {
                 var name = fnMatch.Groups[1].Value;
-                var paramNames = ExtractParamNames(fnMatch.Groups[2].Value);
+                var paramNames = ExtractParamNames(ReadParameters(lines, i, fnMatch.Length));
                 var endLine = FindEndLine(lines, i);
                 types.Add(new TypeInfo(name, $"{name}({paramNames})", lineNum, lineNum, endLine, "function", []));
                 continue;
@@ -103,6 +103,22 @@ public static partial class TypeScriptScanner
         var s = segment.Trim();
         if (s.IsEmpty) return;
 
+        // A destructured object: list the names taken out of it
+        if (s[0] == '{')
+        {
+            var depth = 0;
+            for (var i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '{') depth++;
+                else if (s[i] == '}' && --depth == 0)
+                {
+                    result.Add($"{{{ExtractParamNames(s[1..i].ToString())}}}");
+                    return;
+                }
+            }
+            return;
+        }
+
         // Strip leading rest operator
         if (s.StartsWith("..."))
             s = s[3..].TrimStart();
@@ -116,33 +132,91 @@ public static partial class TypeScriptScanner
             result.Add(s[..end].ToString());
     }
 
+    /// <summary>The text between a function's parentheses, which may span lines.</summary>
+    private static string ReadParameters(string[] lines, int startIndex, int column)
+    {
+        var text = new System.Text.StringBuilder();
+        var depth = 1;
+        for (var i = startIndex; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            var comment = line.IndexOf("//", StringComparison.Ordinal);
+            if (comment >= 0) line = line[..comment];
+            for (var c = i == startIndex ? column : 0; c < line.Length; c++)
+            {
+                if (line[c] == '(') depth++;
+                else if (line[c] == ')' && --depth == 0) return text.ToString();
+                text.Append(line[c]);
+            }
+            text.Append(' ');
+        }
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The last line of the declaration: brackets are closed, the line does not end
+    /// mid-expression, and the next line of code starts at the left margin.
+    /// </summary>
     private static int FindEndLine(string[] lines, int startIndex)
     {
-        var braceDepth = 0;
-        var sawBrace = false;
+        var depth = 0;
+        var inComment = false;
+        var inTemplate = false;
 
         for (var i = startIndex; i < lines.Length; i++)
         {
-            var line = lines[i];
-            foreach (var ch in line)
+            var line = lines[i].TrimEnd();
+            var last = ' '; // last code character, to tell a regex from a division
+            for (var c = 0; c < line.Length; c++)
             {
-                if (ch == '{')
+                var ch = line[c];
+                var next = c + 1 < line.Length ? line[c + 1] : ' ';
+                if (inComment)
                 {
-                    braceDepth++;
-                    sawBrace = true;
+                    if (ch == '*' && next == '/') { inComment = false; c++; }
+                    continue;
                 }
-                else if (ch == '}')
+                if (inTemplate)
                 {
-                    braceDepth--;
-                    if (sawBrace && braceDepth <= 0)
-                        return i + 1;
+                    if (ch == '\\') c++;
+                    else if (ch == '`') inTemplate = false;
+                    continue;
                 }
+                if (ch == '/' && next == '/') break;
+                if (ch == '/' && next == '*') { inComment = true; c++; continue; }
+                if (ch == '`') inTemplate = true;
+                else if (ch is '\'' or '"' || (ch == '/' && last is ' ' or '(' or '=' or ',' or ':' or '[' or '!' or '&' or '|' or '?' or '{' or ';' && next != '>'))
+                    c = SkipQuoted(line, c);
+                else if (ch is '{' or '(' or '[') depth++;
+                else if (ch is '}' or ')' or ']') depth--;
+                if (!char.IsWhiteSpace(ch)) last = ch;
             }
 
-            if (!sawBrace && line.TrimEnd().EndsWith(';'))
+            if (depth > 0 || inComment || inTemplate)
+                continue;
+            if (line.EndsWith(';'))
+                return i + 1;
+            if (line.Length == 0 || line[^1] is '=' or '|' or '&' or ',' or '?' or ':' or '+' || line.EndsWith("=>", StringComparison.Ordinal))
+                continue;
+
+            var following = i + 1;
+            while (following < lines.Length && string.IsNullOrWhiteSpace(lines[following]))
+                following++;
+            if (following == lines.Length || !(char.IsWhiteSpace(lines[following][0]) || lines[following][0] is '{' or '|' or '&' or '.' or '?' or ':'))
                 return i + 1;
         }
 
-        return startIndex + 1;
+        return lines.Length;
+    }
+
+    /// <summary>The index of the closing quote on this line, or the opening one if there is none.</summary>
+    private static int SkipQuoted(string line, int open)
+    {
+        for (var c = open + 1; c < line.Length; c++)
+        {
+            if (line[c] == '\\') c++;
+            else if (line[c] == line[open]) return c;
+        }
+        return open;
     }
 }

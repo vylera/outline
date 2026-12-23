@@ -94,7 +94,15 @@ static int ProgramMain(string[] args)
     else
         outputLines = Formatter.FormatOutline(results);
 
-    Formatter.WriteWithLimit(Console.Out, outputLines, showAll);
+    if (outputLines.Count == 0 && (findName ?? bodyName) is { } wanted)
+    {
+        Console.Error.WriteLine($"No match for '{wanted}'.");
+        foreach (var error in results.Select(r => r.ErrorLine).OfType<string>())
+            Console.Error.WriteLine(error);
+        return 1;
+    }
+
+    Formatter.WriteWithLimit(Console.Out, outputLines, showAll || bodyName is not null); // a body is never cut short
     return 0;
 }
 

@@ -47,19 +47,23 @@ public static class Formatter
 
             foreach (var type in result.Types)
             {
-                if (type.Name.Contains(nameQuery, StringComparison.OrdinalIgnoreCase))
-                    lines.Add($"{result.RelativePath}:{type.Line}");
+                if ((nameQuery.Contains('.') ? type.Name : type.Name[(type.Name.LastIndexOf('.') + 1)..]).Contains(nameQuery, StringComparison.OrdinalIgnoreCase))
+                    lines.Add($"{FromHere(result.FullPath)}:{type.Line}");
 
                 foreach (var member in type.Members)
                 {
                     if (member.Name.Contains(nameQuery, StringComparison.OrdinalIgnoreCase))
-                        lines.Add($"{result.RelativePath}:{member.Line}");
+                        lines.Add($"{FromHere(result.FullPath)}:{member.Line}");
                 }
             }
         }
 
         return lines;
     }
+
+    // --find paths are opened directly, so they start at the current folder, not the searched one
+    private static string FromHere(string fullPath) =>
+        Path.GetRelativePath(Environment.CurrentDirectory, fullPath).Replace('\\', '/');
 
     public static List<string> FormatBody(IReadOnlyList<FileScanResult> results, string targetName)
     {
@@ -76,7 +80,8 @@ public static class Formatter
                 foreach (var member in type.Members)
                 {
                     var qualified = $"{type.Name}.{member.Name}";
-                    if (string.Equals(member.Name, targetName, StringComparison.Ordinal) ||
+                    // A bare type name means the type, not its constructor
+                    if ((member.Kind != "ctor" && string.Equals(member.Name, targetName, StringComparison.Ordinal)) ||
                         string.Equals(qualified, targetName, StringComparison.Ordinal))
                     {
                         matches.Add((result.FullPath, member.StartLine, member.EndLine));
@@ -114,7 +119,7 @@ public static class Formatter
                     foreach (var member in type.Members)
                     {
                         var qualified = $"{type.Name}.{member.Name}";
-                        if (string.Equals(member.Name, targetName, StringComparison.OrdinalIgnoreCase) ||
+                        if ((member.Kind != "ctor" && string.Equals(member.Name, targetName, StringComparison.OrdinalIgnoreCase)) ||
                             string.Equals(qualified, targetName, StringComparison.OrdinalIgnoreCase))
                         {
                             matches.Add((result.FullPath, member.StartLine, member.EndLine));

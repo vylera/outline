@@ -20,12 +20,12 @@ outline <path> --body NAME           Print only the source of the matching membe
 outline <path> --all                 Remove the default 200-line output limit
 ```
 
-Output stops at 200 lines by default and prints how many lines were omitted. Pass `--all` to show everything.
+Output (except `--body`) stops at 200 lines by default and prints how many lines were omitted. Pass `--all` to show everything.
 
 ## Supported Languages
 
-- **C# (`.cs`)**: Parsed with Roslyn syntax only (`Microsoft.CodeAnalysis.CSharp`), without loading projects or resolving types. Reports classes, structs, records, record structs, interfaces, enums, delegates, nested types (`Outer.Inner`), partial declarations, and overloads with parameter names. Primary constructor parameters are shown on the type name. `outline` and `--find` report the declaration identifier line; `--body` includes attributes and the full declaration span.
-- **TypeScript / TSX (`.ts`, `.tsx`)**: Simple line-based scan for exported `function`, `class`, `interface`, `type`, `enum`, and `const`/`let`/`var` declarations. **This part is approximate**—it does not run a TypeScript parser, so it misses non-exported items, class members, re-exports, and multi-line/unusual export formatting, and `--body` uses brace/semicolon matching.
+- **C# (`.cs`)**: Parsed with Roslyn syntax only (`Microsoft.CodeAnalysis.CSharp`), without loading projects or resolving types. Reports classes, structs, records, record structs, interfaces, enums, delegates, nested types (`Outer.Inner`), partial declarations, and overloads with parameter names. Primary constructor parameters are shown on the type name. `outline` and `--find` report the declaration identifier line (`--find` paths start at the current folder); `--body` includes attributes and the full declaration span.
+- **TypeScript / TSX (`.ts`, `.tsx`)**: Simple line-based scan for exported `function`, `class`, `interface`, `type`, `enum`, and `const`/`let`/`var` declarations. **This part is approximate**—it does not run a TypeScript parser, so it misses non-exported items, class members, re-exports, and unusual export formatting, and `--body` finds the end by bracket depth and indentation.
 
 ## Filtering & Errors
 
@@ -36,5 +36,11 @@ Output stops at 200 lines by default and prints how many lines were omitted. Pas
 ## Known Limitations
 
 - C# top-level statements (without a declared type) are not listed.
-- TypeScript/TSX scanning is approximate (exports only, single-line header match).
+- TypeScript/TSX scanning is approximate (exports only).
 - `--body` prints every matching overload or duplicate name separated by a blank line; if no member matches, it falls back to matching a type name.
+
+## Install
+
+```powershell
+dotnet publish src/Outline -c Release -r win-x64 --no-self-contained -p:PublishReadyToRun=true -o ../bin
+```

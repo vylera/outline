@@ -32,9 +32,28 @@ public static class FileWalker
 
         var results = new List<(string, string)>();
         var rootMatcher = new GitIgnoreMatcher();
+        AddParentIgnoreFiles(fullTarget, rootMatcher);
         WalkDirectory(fullTarget, fullTarget, rootMatcher, results);
         results.Sort((a, b) => string.CompareOrdinal(a.Item2, b.Item2));
         return results;
+    }
+
+    // Searching a subfolder still obeys the .gitignore files above it, up to the repository root
+    private static void AddParentIgnoreFiles(string directory, GitIgnoreMatcher matcher)
+    {
+        var parents = new Stack<string>();
+        for (var dir = new DirectoryInfo(directory); dir is not null; dir = dir.Parent)
+        {
+            if (dir.FullName != directory)
+                parents.Push(dir.FullName);
+            var git = Path.Combine(dir.FullName, ".git");
+            if (Directory.Exists(git) || File.Exists(git))
+            {
+                foreach (var parent in parents)
+                    matcher.AddFile(Path.Combine(parent, ".gitignore"));
+                return;
+            }
+        }
     }
 
     private static void WalkDirectory(

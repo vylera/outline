@@ -119,7 +119,8 @@ public sealed class OutlineTests : IDisposable
         Assert.Contains("Service.Part2.cs:2 Service: Stop(timeoutMs)", lines);
 
         var finds = Formatter.FormatFind(results, "Service");
-        Assert.Equal(["Service.Part1.cs:2", "Service.Part2.cs:2"], finds);
+        // --find paths start at the current folder, so they can be opened as printed
+        Assert.Equal([f1, f2], finds.Select(x => Path.GetFullPath(x[..x.LastIndexOf(':')])));
         _ = f1;
         _ = f2;
     }
@@ -222,6 +223,40 @@ public sealed class OutlineTests : IDisposable
         Assert.Equal("app.ts:13 Options", outline[3]);
         Assert.Equal("app.ts:17 UserId", outline[4]);
         Assert.Equal("app.ts:19 DEFAULT_TIMEOUT", outline[5]);
+    }
+
+    [Fact]
+    public void TypeScriptScanner_HandlesDestructuredPropsAndBodiesWithoutSemicolons()
+    {
+        var ts = """
+            export default function Card({ title, done }: { title: string; done: () => void }) {
+              return <b>{title}</b>
+            }
+
+            export const size = (bytes: number) =>
+              bytes / 1024
+
+            export function Fold({ id }:
+              { id: string }) {
+              return id
+            }
+            """;
+
+        var result = TypeScriptScanner.Scan("a.tsx", "a.tsx", ts);
+
+        Assert.Equal(["a.tsx:1 Card({title, done})", "a.tsx:5 size", "a.tsx:8 Fold({id})"], Formatter.FormatOutline([result]));
+        Assert.Equal([(1, 3), (5, 6), (8, 11)], result.Types.Select(t => (t.StartLine, t.EndLine)));
+    }
+
+    [Fact]
+    public void Body_OfATypeName_IsTheTypeAndNotItsConstructor()
+    {
+        var code = "public class A\n{\n    public A() { }\n}\n";
+        var file = WriteFile("A.cs", code);
+
+        var body = Formatter.FormatBody([FileWalker.ScanFile(file, "A.cs")], "A");
+
+        Assert.Equal(4, body.Count);
     }
 
     [Fact]

@@ -5,6 +5,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>outline</AssemblyName>
     <RootNamespace>Outline</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
