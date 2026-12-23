@@ -25,7 +25,7 @@ public static partial class GitDiffScanner
         if (repoRoot is null)
             return new ChangedResult(effectiveRef, [], $"Not a git repository: {targetPath}");
 
-        var (exitCode, stdout, stderr) = RunGit(repoRoot, ["diff", effectiveRef, "--unified=0", "--no-color"]);
+        var (exitCode, stdout, stderr) = RunGit(repoRoot, ["diff", effectiveRef, "--unified=0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"]);
         if (exitCode != 0)
         {
             var err = string.IsNullOrWhiteSpace(stderr) ? $"git diff {effectiveRef} failed (exit {exitCode})." : stderr.Trim().Replace('\r', ' ').Replace('\n', ' ');
@@ -80,8 +80,16 @@ public static partial class GitDiffScanner
                 touchedTypes.Add(type with { Members = touchedMembers });
             }
 
-            if (touchedTypes.Count > 0)
-                touchedFiles.Add(result with { Types = touchedTypes });
+            // A changed file is never left out: the change may be in code that is not listed
+            // (a TypeScript helper that is not exported, top-level statements, usings).
+            if (touchedTypes.Count == 0)
+            {
+                var (start, end) = ranges[0];
+                const string name = "(changed outside listed declarations)";
+                touchedTypes.Add(new TypeInfo(name, name, Math.Max(1, start), start, end, "other", []));
+            }
+
+            touchedFiles.Add(result with { Types = touchedTypes });
         }
 
         return new ChangedResult(effectiveRef, touchedFiles, Error: null);

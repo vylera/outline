@@ -364,6 +364,23 @@ public sealed class OutlineTests : IDisposable
         Assert.Equal(["Service.cs:1 Service: Second():4"], Formatter.FormatOutline(sincePrev.Files));
     }
 
+    [Fact]
+    public void Changed_StillNamesAFileWhoseChangeIsOutsideTheListedDeclarations()
+    {
+        RunGit("init");
+        RunGit("config", "user.email", "test@example.com");
+        RunGit("config", "user.name", "Test");
+        WriteFile("page.ts", "const helper = 1;\nexport const page = 2;\n");
+        RunGit("add", "-A");
+        RunGit("commit", "-m", "initial");
+        WriteFile("page.ts", "const helper = 3;\nexport const page = 2;\n");
+
+        var results = FileWalker.EnumerateFiles(_tempDir).Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+        var changed = GitDiffScanner.GetChanged(_tempDir, results, gitRef: null);
+
+        Assert.Equal(["page.ts:1 (changed outside listed declarations)"], Formatter.FormatOutline(changed.Files));
+    }
+
     private void RunGit(params string[] args)
     {
         var psi = new System.Diagnostics.ProcessStartInfo("git")
