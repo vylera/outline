@@ -2,7 +2,7 @@
 
 `outline` prints the types and members in source files with line numbers so an AI agent can find code without reading whole files. It only reads files (plus read-only `git diff` for `--changed`): no cache, no background process, no network.
 
-> **Note:** This tool was created with AI assistance.
+> **Note:** Built with AI agents under my direction.
 
 ## Use Cases
 
