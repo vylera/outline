@@ -260,6 +260,38 @@ public sealed class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void Refs_FindsIdentifierUsagesGroupedByFile_AndSkipsCommentsAndStrings()
+    {
+        var a = WriteFile("A.cs", """
+            public class Alpha
+            {
+                // Alpha in a comment should not match
+                public string Name => "Alpha";
+                public Alpha Self() => this;
+            }
+            """);
+        var b = WriteFile("B.cs", """
+            public class Beta
+            {
+                public Alpha Make() => new Alpha();
+            }
+            """);
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+        var groups = RefScanner.FindRefs(results, "Alpha");
+
+        Assert.Equal(2, groups.Count);
+        Assert.Equal([1, 5], groups[0].Hits.Select(h => h.Line));
+        Assert.Equal([3], groups[1].Hits.Select(h => h.Line));
+
+        var lines = Formatter.FormatRefs(groups);
+        Assert.Equal(5, lines.Count); // 2 file headers + 3 hit lines
+        Assert.Contains(a.Replace('\\', '/').Split('/')[^1], lines[0]);
+        Assert.Contains(b.Replace('\\', '/').Split('/')[^1], lines[3]);
+    }
+
+    [Fact]
     public void WriteWithLimit_StopsAt200AndReportsOmitted()
     {
         var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();

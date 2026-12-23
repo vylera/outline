@@ -7,6 +7,7 @@ static int ProgramMain(string[] args)
     string? path = null;
     string? findName = null;
     string? bodyName = null;
+    string? refsName = null;
     var showAll = false;
 
     for (var i = 0; i < args.Length; i++)
@@ -41,6 +42,15 @@ static int ProgramMain(string[] args)
                 bodyName = args[++i];
                 break;
 
+            case "--refs":
+                if (i + 1 >= args.Length)
+                {
+                    Console.Error.WriteLine("Error: --refs requires a NAME argument.");
+                    return 1;
+                }
+                refsName = args[++i];
+                break;
+
             default:
                 if (arg.StartsWith('-'))
                 {
@@ -65,9 +75,10 @@ static int ProgramMain(string[] args)
         return 1;
     }
 
-    if (findName is not null && bodyName is not null)
+    var modeCount = (findName is not null ? 1 : 0) + (bodyName is not null ? 1 : 0) + (refsName is not null ? 1 : 0);
+    if (modeCount > 1)
     {
-        Console.Error.WriteLine("Error: use only one of --find or --body.");
+        Console.Error.WriteLine("Error: use only one of --find, --body, or --refs.");
         return 1;
     }
 
@@ -91,10 +102,12 @@ static int ProgramMain(string[] args)
         outputLines = Formatter.FormatFind(results, findName);
     else if (bodyName is not null)
         outputLines = Formatter.FormatBody(results, bodyName);
+    else if (refsName is not null)
+        outputLines = Formatter.FormatRefs(RefScanner.FindRefs(results, refsName));
     else
         outputLines = Formatter.FormatOutline(results);
 
-    if (outputLines.Count == 0 && (findName ?? bodyName) is { } wanted)
+    if (outputLines.Count == 0 && (findName ?? bodyName ?? refsName) is { } wanted)
     {
         Console.Error.WriteLine($"No match for '{wanted}'.");
         foreach (var error in results.Select(r => r.ErrorLine).OfType<string>())
@@ -111,6 +124,7 @@ static void PrintUsage(TextWriter writer)
     writer.WriteLine("Usage:");
     writer.WriteLine("  outline <file or folder>             List types and members with line numbers");
     writer.WriteLine("  outline <path> --find NAME           Find types/members whose name contains NAME (path:line)");
+    writer.WriteLine("  outline <path> --refs NAME           List places NAME is used, grouped by file (matches by name; may include other symbols with the same name)");
     writer.WriteLine("  outline <path> --body NAME           Print only the source of that member");
     writer.WriteLine("Options:");
     writer.WriteLine("  --all                                Show all output lines (removes 200-line limit)");

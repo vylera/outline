@@ -65,6 +65,27 @@ public static class Formatter
     private static string FromHere(string fullPath) =>
         Path.GetRelativePath(Environment.CurrentDirectory, fullPath).Replace('\\', '/');
 
+    public static List<string> FormatRefs(IReadOnlyList<FileRefGroup> groups)
+    {
+        var lines = new List<string>();
+
+        foreach (var group in groups)
+        {
+            if (group.ErrorLine is not null)
+            {
+                lines.Add(group.ErrorLine);
+                continue;
+            }
+
+            var displayPath = FromHere(group.FullPath);
+            lines.Add(displayPath);
+            foreach (var hit in group.Hits)
+                lines.Add($"  {displayPath}:{hit.Line} {hit.Text}");
+        }
+
+        return lines;
+    }
+
     public static List<string> FormatBody(IReadOnlyList<FileScanResult> results, string targetName)
     {
         var matches = new List<(string FullPath, int StartLine, int EndLine)>();
