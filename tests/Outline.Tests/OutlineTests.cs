@@ -61,9 +61,9 @@ public sealed class OutlineTests : IDisposable
 
         var lines = Formatter.FormatOutline([result]);
         Assert.Equal(3, lines.Count);
-        Assert.Equal("Outer.cs:3 Outer: OuterMethod(x)", lines[0]);
-        Assert.Equal("Outer.cs:7 Outer.Inner: InnerMethod(name)", lines[1]);
-        Assert.Equal("Outer.cs:11 Outer.Inner.Deep: Value", lines[2]);
+        Assert.Equal("Outer.cs:3 Outer: OuterMethod(x):5", lines[0]);
+        Assert.Equal("Outer.cs:7 Outer.Inner: InnerMethod(name):9", lines[1]);
+        Assert.Equal("Outer.cs:11 Outer.Inner.Deep: Value:13", lines[2]);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class OutlineTests : IDisposable
 
         var lines = Formatter.FormatOutline([result]);
         Assert.Equal(2, lines.Count);
-        Assert.Equal("Records.cs:3 Person(FirstName, LastName): FullName()", lines[0]);
+        Assert.Equal("Records.cs:3 Person(FirstName, LastName): FullName():5", lines[0]);
         Assert.Equal("Records.cs:8 Point(X, Y)", lines[1]);
     }
 
@@ -115,8 +115,8 @@ public sealed class OutlineTests : IDisposable
 
         var lines = Formatter.FormatOutline(results);
         Assert.Equal(2, lines.Count);
-        Assert.Contains("Service.Part1.cs:2 Service: Start(host)", lines);
-        Assert.Contains("Service.Part2.cs:2 Service: Stop(timeoutMs)", lines);
+        Assert.Contains("Service.Part1.cs:2 Service: Start(host):4", lines);
+        Assert.Contains("Service.Part2.cs:2 Service: Stop(timeoutMs):4", lines);
 
         var finds = Formatter.FormatFind(results, "Service");
         // --find paths start at the current folder, so they can be opened as printed
@@ -143,7 +143,7 @@ public sealed class OutlineTests : IDisposable
 
         var outline = Formatter.FormatOutline([result]);
         Assert.Single(outline);
-        Assert.Equal("Calculator.cs:3 Calculator: Add(a, b), Add(a, b, c)", outline[0]);
+        Assert.Equal("Calculator.cs:3 Calculator: Add(a, b):5, Add(a, b, c):6", outline[0]);
 
         var body = Formatter.FormatBody([result], "Add");
         Assert.Equal(
@@ -168,7 +168,7 @@ public sealed class OutlineTests : IDisposable
         Assert.Equal(2, outline.Count);
         Assert.StartsWith("Broken.cs: parse error (", outline[0]);
         Assert.DoesNotContain('\n', outline[0]);
-        Assert.Equal("Good.cs:1 Good: Ok(value)", outline[1]);
+        Assert.Equal("Good.cs:1 Good: Ok(value):1", outline[1]);
     }
 
     [Fact]

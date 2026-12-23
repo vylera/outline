@@ -20,7 +20,7 @@ public static class Formatter
             {
                 if (type.Members.Count > 0)
                 {
-                    var membersText = string.Join(", ", type.Members.Select(m => m.Display));
+                    var membersText = string.Join(", ", type.Members.Select(m => $"{m.Display}:{m.Line}"));
                     lines.Add($"{result.RelativePath}:{type.Line} {type.DisplayName}: {membersText}");
                 }
                 else
