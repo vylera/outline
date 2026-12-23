@@ -8,6 +8,8 @@ static int ProgramMain(string[] args)
     string? findName = null;
     string? bodyName = null;
     string? refsName = null;
+    var mapMode = false;
+    var mapLimit = MapBuilder.DefaultLimit;
     var showAll = false;
 
     for (var i = 0; i < args.Length; i++)
@@ -51,6 +53,18 @@ static int ProgramMain(string[] args)
                 refsName = args[++i];
                 break;
 
+            case "--map":
+                mapMode = true;
+                break;
+
+            case "--limit":
+                if (i + 1 >= args.Length || !int.TryParse(args[++i], out mapLimit) || mapLimit < 1)
+                {
+                    Console.Error.WriteLine("Error: --limit requires a positive integer.");
+                    return 1;
+                }
+                break;
+
             default:
                 if (arg.StartsWith('-'))
                 {
@@ -75,10 +89,10 @@ static int ProgramMain(string[] args)
         return 1;
     }
 
-    var modeCount = (findName is not null ? 1 : 0) + (bodyName is not null ? 1 : 0) + (refsName is not null ? 1 : 0);
+    var modeCount = (findName is not null ? 1 : 0) + (bodyName is not null ? 1 : 0) + (refsName is not null ? 1 : 0) + (mapMode ? 1 : 0);
     if (modeCount > 1)
     {
-        Console.Error.WriteLine("Error: use only one of --find, --body, or --refs.");
+        Console.Error.WriteLine("Error: use only one of --find, --refs, --body, or --map.");
         return 1;
     }
 
@@ -104,6 +118,8 @@ static int ProgramMain(string[] args)
         outputLines = Formatter.FormatBody(results, bodyName);
     else if (refsName is not null)
         outputLines = Formatter.FormatRefs(RefScanner.FindRefs(results, refsName));
+    else if (mapMode)
+        outputLines = MapBuilder.Format(MapBuilder.Build(results), mapLimit);
     else
         outputLines = Formatter.FormatOutline(results);
 
@@ -115,7 +131,7 @@ static int ProgramMain(string[] args)
         return 1;
     }
 
-    Formatter.WriteWithLimit(Console.Out, outputLines, showAll || bodyName is not null); // a body is never cut short
+    Formatter.WriteWithLimit(Console.Out, outputLines, showAll || bodyName is not null || mapMode); // a body or --map already respects its own limit
     return 0;
 }
 
@@ -126,6 +142,7 @@ static void PrintUsage(TextWriter writer)
     writer.WriteLine("  outline <path> --find NAME           Find types/members whose name contains NAME (path:line)");
     writer.WriteLine("  outline <path> --refs NAME           List places NAME is used, grouped by file (matches by name; may include other symbols with the same name)");
     writer.WriteLine("  outline <path> --body NAME           Print only the source of that member");
+    writer.WriteLine("  outline <path> --map [--limit N]     Overview: folders and most-used types in at most N lines (default 80)");
     writer.WriteLine("Options:");
     writer.WriteLine("  --all                                Show all output lines (removes 200-line limit)");
     writer.WriteLine("  -h, --help                           Show this help");

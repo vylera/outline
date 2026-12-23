@@ -292,6 +292,37 @@ public sealed class OutlineTests : IDisposable
     }
 
     [Fact]
+    public void Map_ReportsFoldersAndMostUsedTypes_AndAlwaysFitsLimit()
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            WriteFile($"dir{i}/Type{i}.cs", $$"""
+                public class Type{{i}}
+                {
+                    public Type0? Root { get; set; }
+                }
+                """);
+        }
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+        var map = MapBuilder.Build(results);
+
+        Assert.Equal("Type0", map.Types[0].Name);
+        Assert.Equal(10, map.Types[0].Files);
+
+        foreach (var limit in new[] { 1, 2, 3, 5, 8, 12, 80 })
+        {
+            var lines = MapBuilder.Format(map, limit);
+            Assert.True(lines.Count <= limit, $"Expected <= {limit} lines, got {lines.Count}");
+        }
+
+        var full = MapBuilder.Format(map, 80);
+        Assert.StartsWith("Folders (", full[0]);
+        Assert.Contains(full, l => l.StartsWith("Most used types ("));
+    }
+
+    [Fact]
     public void WriteWithLimit_StopsAt200AndReportsOmitted()
     {
         var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();
