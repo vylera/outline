@@ -1,0 +1,110 @@
+using Outline;
+
+return ProgramMain(args);
+
+static int ProgramMain(string[] args)
+{
+    string? path = null;
+    string? findName = null;
+    string? bodyName = null;
+    var showAll = false;
+
+    for (var i = 0; i < args.Length; i++)
+    {
+        var arg = args[i];
+        switch (arg)
+        {
+            case "-h":
+            case "--help":
+                PrintUsage(Console.Out);
+                return 0;
+
+            case "--all":
+                showAll = true;
+                break;
+
+            case "--find":
+                if (i + 1 >= args.Length)
+                {
+                    Console.Error.WriteLine("Error: --find requires a NAME argument.");
+                    return 1;
+                }
+                findName = args[++i];
+                break;
+
+            case "--body":
+                if (i + 1 >= args.Length)
+                {
+                    Console.Error.WriteLine("Error: --body requires a NAME argument.");
+                    return 1;
+                }
+                bodyName = args[++i];
+                break;
+
+            default:
+                if (arg.StartsWith('-'))
+                {
+                    Console.Error.WriteLine($"Error: unknown option '{arg}'.");
+                    PrintUsage(Console.Error);
+                    return 1;
+                }
+                if (path is not null)
+                {
+                    Console.Error.WriteLine($"Error: unexpected argument '{arg}'.");
+                    PrintUsage(Console.Error);
+                    return 1;
+                }
+                path = arg;
+                break;
+        }
+    }
+
+    if (path is null)
+    {
+        PrintUsage(Console.Error);
+        return 1;
+    }
+
+    if (findName is not null && bodyName is not null)
+    {
+        Console.Error.WriteLine("Error: use only one of --find or --body.");
+        return 1;
+    }
+
+    List<(string FullPath, string RelativePath)> files;
+    try
+    {
+        files = FileWalker.EnumerateFiles(path);
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Error: {ex.Message}");
+        return 1;
+    }
+
+    var results = new List<FileScanResult>(files.Count);
+    foreach (var (fullPath, relativePath) in files)
+        results.Add(FileWalker.ScanFile(fullPath, relativePath));
+
+    List<string> outputLines;
+    if (findName is not null)
+        outputLines = Formatter.FormatFind(results, findName);
+    else if (bodyName is not null)
+        outputLines = Formatter.FormatBody(results, bodyName);
+    else
+        outputLines = Formatter.FormatOutline(results);
+
+    Formatter.WriteWithLimit(Console.Out, outputLines, showAll);
+    return 0;
+}
+
+static void PrintUsage(TextWriter writer)
+{
+    writer.WriteLine("Usage:");
+    writer.WriteLine("  outline <file or folder>             List types and members with line numbers");
+    writer.WriteLine("  outline <path> --find NAME           Find types/members whose name contains NAME (path:line)");
+    writer.WriteLine("  outline <path> --body NAME           Print only the source of that member");
+    writer.WriteLine("Options:");
+    writer.WriteLine("  --all                                Show all output lines (removes 200-line limit)");
+    writer.WriteLine("  -h, --help                           Show this help");
+}

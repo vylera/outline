@@ -1,0 +1,243 @@
+using Outline;
+using Xunit;
+
+namespace Outline.Tests;
+
+public sealed class OutlineTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public OutlineTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"outline-tests-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+                Directory.Delete(_tempDir, recursive: true);
+        }
+        catch
+        {
+            // Ignore cleanup errors on temp directories
+        }
+    }
+
+    private string WriteFile(string relativePath, string content)
+    {
+        var full = Path.Combine(_tempDir, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, content);
+        return full;
+    }
+
+    [Fact]
+    public void NestedTypes_AreListedWithQualifiedNames()
+    {
+        var code = """
+            namespace Demo;
+
+            public class Outer
+            {
+                public void OuterMethod(int x) { }
+
+                public class Inner
+                {
+                    public string InnerMethod(string name) => name;
+
+                    public struct Deep
+                    {
+                        public int Value;
+                    }
+                }
+            }
+            """;
+
+        var result = CSharpScanner.Scan("Outer.cs", "Outer.cs", code);
+        Assert.Null(result.ErrorLine);
+
+        var lines = Formatter.FormatOutline([result]);
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("Outer.cs:3 Outer: OuterMethod(x)", lines[0]);
+        Assert.Equal("Outer.cs:7 Outer.Inner: InnerMethod(name)", lines[1]);
+        Assert.Equal("Outer.cs:11 Outer.Inner.Deep: Value", lines[2]);
+    }
+
+    [Fact]
+    public void Records_PositionalAndWithMembers_AndRecordStruct()
+    {
+        var code = """
+            namespace Demo;
+
+            public record Person(string FirstName, string LastName)
+            {
+                public string FullName() => $"{FirstName} {LastName}";
+            }
+
+            public record struct Point(double X, double Y);
+            """;
+
+        var result = CSharpScanner.Scan("Records.cs", "Records.cs", code);
+        Assert.Null(result.ErrorLine);
+
+        var lines = Formatter.FormatOutline([result]);
+        Assert.Equal(2, lines.Count);
+        Assert.Equal("Records.cs:3 Person(FirstName, LastName): FullName()", lines[0]);
+        Assert.Equal("Records.cs:8 Point(X, Y)", lines[1]);
+    }
+
+    [Fact]
+    public void PartialClasses_EachDeclarationIsReportedWithItsMembers()
+    {
+        var part1 = """
+            namespace Demo;
+            public partial class Service
+            {
+                public void Start(string host) { }
+            }
+            """;
+        var part2 = """
+            namespace Demo;
+            public partial class Service
+            {
+                public void Stop(int timeoutMs) { }
+            }
+            """;
+
+        var f1 = WriteFile("Service.Part1.cs", part1);
+        var f2 = WriteFile("Service.Part2.cs", part2);
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+
+        var lines = Formatter.FormatOutline(results);
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("Service.Part1.cs:2 Service: Start(host)", lines);
+        Assert.Contains("Service.Part2.cs:2 Service: Stop(timeoutMs)", lines);
+
+        var finds = Formatter.FormatFind(results, "Service");
+        Assert.Equal(["Service.Part1.cs:2", "Service.Part2.cs:2"], finds);
+        _ = f1;
+        _ = f2;
+    }
+
+    [Fact]
+    public void Overloads_ShowDistinctParameterNames_AndBodyReturnsAll()
+    {
+        var code = """
+            namespace Demo;
+
+            public class Calculator
+            {
+                public int Add(int a, int b) => a + b;
+                public int Add(int a, int b, int c) => a + b + c;
+            }
+            """;
+
+        var full = WriteFile("Calculator.cs", code);
+        var result = FileWalker.ScanFile(full, "Calculator.cs");
+
+        var outline = Formatter.FormatOutline([result]);
+        Assert.Single(outline);
+        Assert.Equal("Calculator.cs:3 Calculator: Add(a, b), Add(a, b, c)", outline[0]);
+
+        var body = Formatter.FormatBody([result], "Add");
+        Assert.Equal(
+            [
+                "    public int Add(int a, int b) => a + b;",
+                "",
+                "    public int Add(int a, int b, int c) => a + b + c;"
+            ],
+            body);
+    }
+
+    [Fact]
+    public void BrokenFile_ReportsOneLineAndDoesNotStopRun()
+    {
+        WriteFile("Broken.cs", "public class Broken { public void Oops( {");
+        WriteFile("Good.cs", "public class Good { public void Ok(int value) { } }");
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var results = files.Select(f => FileWalker.ScanFile(f.FullPath, f.RelativePath)).ToList();
+
+        var outline = Formatter.FormatOutline(results);
+        Assert.Equal(2, outline.Count);
+        Assert.StartsWith("Broken.cs: parse error (", outline[0]);
+        Assert.DoesNotContain('\n', outline[0]);
+        Assert.Equal("Good.cs:1 Good: Ok(value)", outline[1]);
+    }
+
+    [Fact]
+    public void GitIgnoreAndDefaultSkippedDirectories_AreExcluded()
+    {
+        WriteFile(".gitignore", "ignored/\n*.gen.cs\n");
+        WriteFile("Kept.cs", "public class Kept { }");
+        WriteFile("Skip.gen.cs", "public class SkipGen { }");
+        WriteFile("ignored/Inside.cs", "public class Ignored { }");
+        WriteFile("bin/Debug/BinFile.cs", "public class BinFile { }");
+        WriteFile("obj/Debug/ObjFile.cs", "public class ObjFile { }");
+        WriteFile("node_modules/pkg/Mod.ts", "export function nope() {}");
+        WriteFile(".git/hooks/Hook.cs", "public class Hook { }");
+
+        var files = FileWalker.EnumerateFiles(_tempDir);
+        var relPaths = files.Select(f => f.RelativePath).ToList();
+        Assert.Equal(["Kept.cs"], relPaths);
+    }
+
+    [Fact]
+    public void TypeScriptScanner_FindsExportedDeclarations()
+    {
+        var ts = """
+            export function greet(name: string, count?: number): string {
+                return name.repeat(count ?? 1);
+            }
+
+            export async function fetchUser(id: string) {
+                return { id };
+            }
+
+            export class Client {
+                connect() {}
+            }
+
+            export interface Options {
+                timeout: number;
+            }
+
+            export type UserId = string;
+
+            export const DEFAULT_TIMEOUT = 30;
+            """;
+
+        var result = TypeScriptScanner.Scan("app.ts", "app.ts", ts);
+        var outline = Formatter.FormatOutline([result]);
+
+        Assert.Equal(6, outline.Count);
+        Assert.Equal("app.ts:1 greet(name, count)", outline[0]);
+        Assert.Equal("app.ts:5 fetchUser(id)", outline[1]);
+        Assert.Equal("app.ts:9 Client", outline[2]);
+        Assert.Equal("app.ts:13 Options", outline[3]);
+        Assert.Equal("app.ts:17 UserId", outline[4]);
+        Assert.Equal("app.ts:19 DEFAULT_TIMEOUT", outline[5]);
+    }
+
+    [Fact]
+    public void WriteWithLimit_StopsAt200AndReportsOmitted()
+    {
+        var lines = Enumerable.Range(1, 205).Select(i => $"line {i}").ToList();
+
+        using var limitedWriter = new StringWriter();
+        Formatter.WriteWithLimit(limitedWriter, lines, showAll: false);
+        var limitedOut = limitedWriter.ToString().TrimEnd().Split(Environment.NewLine);
+        Assert.Equal(201, limitedOut.Length);
+        Assert.Equal("... (5 more lines omitted; use --all to show all)", limitedOut[^1]);
+
+        using var allWriter = new StringWriter();
+        Formatter.WriteWithLimit(allWriter, lines, showAll: true);
+        var allOut = allWriter.ToString().TrimEnd().Split(Environment.NewLine);
+        Assert.Equal(205, allOut.Length);
+    }
+}
