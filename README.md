@@ -4,6 +4,32 @@
 
 > **Note:** Built with AI agents under my direction.
 
+## For AI agents
+
+Use `outline` before opening source files. Start at the top and stop as soon as you have the answer.
+
+| Question | Command |
+|---|---|
+| What is in this repo? | `outline . --map` |
+| What is in this folder or file? | `outline <path>` |
+| Where is `Name`? | `outline . --find Name` |
+| What does it do, and what does it call? | `outline <file> --body Name --with-calls` |
+| Who uses it? | `outline . --refs Name` |
+| What has changed? | `outline . --changed [git ref]` |
+
+Open the file itself when you are about to edit it, when you need code outside a named member (top-level statements, usings, config), or when `outline` lists too little.
+
+Limits: TypeScript is approximate (exports only, no class members, and `--with-calls` is C# only). `--refs` matches by name, so it can include unrelated symbols. Output stops at 200 lines; narrow the path before using `--all`.
+
+Paste this into your `AGENTS.md` or `CLAUDE.md`:
+
+```markdown
+Use `outline` to explore C# and TypeScript code before opening files: `outline . --map` (overview),
+`outline <path>` (types and members), `--find NAME`, `<file> --body NAME --with-calls` (source),
+`--refs NAME` (uses, matched by name), `--changed [git ref]`. Path comes first. TypeScript results
+are approximate (exports only). Open the whole file when you edit it or `outline` shows too little.
+```
+
 ## Use Cases
 
 - **Low-token codebase navigation for AI agents:** Get a repo overview (`--map`), locate symbols (`--find`), or inspect exact member bodies and callee signatures (`--body --with-calls`) without loading entire files.
